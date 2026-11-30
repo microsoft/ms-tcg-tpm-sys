@@ -48,19 +48,17 @@ documentation for instructions on how to build + link against OpenSSL:
 ### SymCrypt
 
 The `symcrypt` feature does not build SymCrypt. Point `SYMCRYPT_LIB_DIR` at an
-existing build containing `libsymcrypt.a` on Linux. Only static linking is
-supported. On Windows (MSVC), use the directory containing
-`symcrypt_usermodewin8_1.lib`, `symcrypt_common.lib`, and
-`symcrypt_mlkem.lib`, not the DLL import library `symcrypt.lib`. When compiling
-the TPM from source, also point `SYMCRYPT_INCLUDE_DIR` at its headers. Both
-variables accept the target-prefixed forms the other env-vars do.
+existing build containing the static SymCrypt module library: `libsymcrypt.a`
+on Linux, or `symcrypt.lib` on Windows (MSVC). Only static linking is
+supported, so on Windows this must be the static module library from the
+`openvmm-deps` package, not the DLL import library. When compiling the TPM from
+source, also point `SYMCRYPT_INCLUDE_DIR` at its headers. Both variables accept
+the target-prefixed forms the other env-vars do.
 
 When linking pre-built TPM libraries via `TCG_TPM_LIB_DIR`, the build script
 still uses `SYMCRYPT_LIB_DIR` because the Rust bindings link SymCrypt directly;
 `SYMCRYPT_INCLUDE_DIR` is not required in that mode. SymCrypt must match the
 target and the version used to compile the pre-built TPM libraries.
-For Windows static linking, pre-built TPM libraries must also include
-`Tpm_SymCrypt_Environment.lib` and `Tpm_SymCrypt_Callbacks.lib`.
 
 #### Linux builds
 

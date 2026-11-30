@@ -5,7 +5,7 @@
 # Stage a prebuilt SymCrypt from the latest `microsoft/openvmm-deps` release.
 #
 # Linux releases contain a sysroot with headers and `libsymcrypt.a`.
-# Windows releases contain headers and three static libraries in `lib/static`.
+# Windows releases contain headers and `lib/symcrypt.lib`.
 
 set -euo pipefail
 
@@ -90,12 +90,10 @@ fi
 
 if [[ "$PLATFORM" == windows ]]; then
     ASSET="symcrypt-windows.${ARCH}.${TAG}.tar.gz"
-    LIB_SUBDIR="lib/static"
-    LIBRARIES=(symcrypt_usermodewin8_1.lib symcrypt_common.lib symcrypt_mlkem.lib)
+    LIBRARY="symcrypt.lib"
 else
     ASSET="openvmm-deps.${ARCH}.${TAG}.tar.gz"
-    LIB_SUBDIR="lib"
-    LIBRARIES=(libsymcrypt.a)
+    LIBRARY="libsymcrypt.a"
 fi
 URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET}"
 
@@ -108,23 +106,21 @@ trap '[[ -e "$STAGING" ]] && rm -r "$STAGING"' EXIT
 # outer archive on the fly rather than spilling ~150MiB of unrelated artifacts
 # to disk.
 if [[ "$PLATFORM" == windows ]]; then
-    curl -fsSL "$URL" | tar -xz -C "$STAGING" ./include ./lib/static
+    curl -fsSL "$URL" | tar -xz -C "$STAGING" ./include "./lib/$LIBRARY"
 else
     curl -fsSL "$URL" |
         tar -xzO ./sysroot.tar.gz |
-        tar -xz -C "$STAGING" --wildcards './include/symcrypt*' './lib/libsymcrypt.a'
+        tar -xz -C "$STAGING" --wildcards './include/symcrypt*' "./lib/$LIBRARY"
 fi
 
 if [[ ! -f "$STAGING/include/symcrypt.h" ]]; then
     echo "${ASSET} did not contain include/symcrypt.h" >&2
     exit 1
 fi
-for library in "${LIBRARIES[@]}"; do
-    if [[ ! -f "$STAGING/$LIB_SUBDIR/$library" ]]; then
-        echo "${ASSET} did not contain $LIB_SUBDIR/$library" >&2
-        exit 1
-    fi
-done
+if [[ ! -f "$STAGING/lib/$LIBRARY" ]]; then
+    echo "${ASSET} did not contain lib/$LIBRARY" >&2
+    exit 1
+fi
 
 # Resolve `--dest` to an absolute path before deleting anything.
 DEST_NAME="$(basename "$DEST")"
@@ -144,7 +140,7 @@ mkdir "$DEST"
 mv "$STAGING/include" "$STAGING/lib" "$DEST/"
 
 INCLUDE_DIR="$DEST/include"
-LIB_DIR="$DEST/$LIB_SUBDIR"
+LIB_DIR="$DEST/lib"
 # Native Windows Cargo needs Windows paths, not Git Bash's /c/... paths.
 if [[ "$PLATFORM" == windows ]] && command -v cygpath >/dev/null 2>&1; then
     INCLUDE_DIR="$(cygpath -m "$INCLUDE_DIR")"

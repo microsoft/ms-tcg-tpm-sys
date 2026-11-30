@@ -77,7 +77,7 @@ mod backend {
         ) -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
             match self {
                 Self::OpenSsl => super::openssl::tpm_archives(lib_dir),
-                Self::SymCrypt => super::symcrypt::tpm_archives(),
+                Self::SymCrypt => Ok(super::symcrypt::TPM_ARCHIVES.to_vec()),
             }
         }
     }
@@ -166,12 +166,6 @@ mod tpm {
         }
 
         cmake_config.build();
-
-        if matches!(backend, Backend::SymCrypt) && util::is_windows_msvc()? {
-            cmake_config
-                .build_target("Tpm_SymCrypt_Environment")
-                .build();
-        }
 
         Ok(lib_dir)
     }
@@ -310,39 +304,30 @@ mod symcrypt {
         })
     }
 
-    /// Tell Cargo where to find SymCrypt's static libraries.
+    /// Tell Cargo where to find SymCrypt's static library.
+    ///
+    /// The library bundles SymCrypt's module, which supplies the environment
+    /// and callbacks, alongside all of its algorithm implementations.
     pub(crate) fn configure_link() -> Result<(PathBuf, PathBuf), Box<dyn std::error::Error>> {
         let lib_dir = required_dir("SYMCRYPT_LIB_DIR")?;
-        let windows = util::is_windows_msvc()?;
-        let libraries: &[&str] = if windows {
-            &[
-                "symcrypt_usermodewin8_1",
-                "symcrypt_common",
-                "symcrypt_mlkem",
-            ]
-        } else {
-            &["symcrypt"]
-        };
-        for library in libraries {
-            let archive = lib_dir.join(util::archive_file_name(library)?);
-            if !archive.is_file() {
-                return Err(format!(
-                    "SYMCRYPT_LIB_DIR ({}) does not contain {}",
-                    lib_dir.display(),
-                    archive.file_name().unwrap().to_string_lossy()
-                )
-                .into());
-            }
-            println!("cargo:rerun-if-changed={}", archive.display());
-            println!("cargo:rustc-link-lib=static={library}");
+        let archive = lib_dir.join(util::archive_file_name("symcrypt")?);
+        if !archive.is_file() {
+            return Err(format!(
+                "SYMCRYPT_LIB_DIR ({}) does not contain {}",
+                lib_dir.display(),
+                archive.file_name().unwrap().to_string_lossy()
+            )
+            .into());
         }
-        println!("cargo:rustc-link-search=native={}", lib_dir.display());
 
-        let archive = lib_dir.join(util::archive_file_name(if windows {
-            "symcrypt_common"
-        } else {
-            "symcrypt"
-        })?);
+        println!("cargo:rerun-if-changed={}", archive.display());
+        println!("cargo:rustc-link-search=native={}", lib_dir.display());
+        println!("cargo:rustc-link-lib=static=symcrypt");
+        if util::is_windows_msvc()? {
+            // The Windows module's random callbacks use `BCryptGenRandom`.
+            println!("cargo:rustc-link-lib=bcrypt");
+        }
+
         Ok((lib_dir, archive))
     }
 
@@ -372,14 +357,6 @@ mod symcrypt {
             .define("cryptoLib_MLDSA", "SymCrypt");
 
         Ok(())
-    }
-
-    pub(crate) fn tpm_archives() -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
-        let mut libraries = TPM_ARCHIVES.to_vec();
-        if util::is_windows_msvc()? {
-            libraries.extend(["Tpm_SymCrypt_Environment", "Tpm_SymCrypt_Callbacks"]);
-        }
-        Ok(libraries)
     }
 
     /// The TPM archives the SymCrypt backend produces, in link order.
@@ -462,12 +439,7 @@ mod symbols {
         );
         // Anything that isn't a C identifier is linker metadata that is matched
         // by name, such as MSVC's `@feat.00` or its COMDAT constants.
-        symbols.retain(|symbol| {
-            is_c_identifier(symbol)
-                // SymCrypt's external archives call the environment and
-                // callbacks supplied by the TPM, so preserve that ABI.
-                && !symbol.starts_with("SymCrypt")
-        });
+        symbols.retain(|symbol| is_c_identifier(symbol));
 
         let mut file = String::new();
         for symbol in symbols {
