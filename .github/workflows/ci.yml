@@ -18,8 +18,8 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
   RUSTDOCFLAGS: -D warnings
-  OPENVMM_DEPS_VERSION: 0.3.0-183
-  AZURE_TPM_COMMIT: 13cbd888d14bd3fbaa667c73be4dc0427552a33a
+  OPENVMM_DEPS_VERSION: 0.3.0-193
+  AZURE_TPM_COMMIT: 9c75ae2b549e98c4105b5505628817cb8e9ef21a
   AZURE_TPM_URL: https://microsoft@dev.azure.com/microsoft/TPM/_git/TPM-Internal
 
 jobs:

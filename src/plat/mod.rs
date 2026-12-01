@@ -61,23 +61,13 @@ mod ffi {
 
 #[cfg(feature = "symcrypt")]
 fn init_symcrypt() {
-    #[cfg(windows)]
-    unsafe extern "C" {
-        safe fn SymCryptInit();
-    }
-    #[cfg(not(windows))]
     unsafe extern "C" {
         safe fn SymCryptModuleInit(api: u32, minor: u32);
     }
 
     static INIT: std::sync::Once = std::sync::Once::new();
-    INIT.call_once(|| {
-        #[cfg(windows)]
-        SymCryptInit();
-        #[cfg(not(windows))]
-        // Must match SYMCRYPT_CODE_VERSION_{API,MINOR} in the module headers.
-        SymCryptModuleInit(103, 13);
-    });
+    // Must match SYMCRYPT_CODE_VERSION_{API,MINOR} in the module headers.
+    INIT.call_once(|| SymCryptModuleInit(103, 13));
 }
 
 /// Serde de/serializable representation of the ms-tcg-tpm-sys library's runtime
