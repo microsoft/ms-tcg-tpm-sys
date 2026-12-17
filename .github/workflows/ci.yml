@@ -33,6 +33,9 @@ jobs:
         tpm_source: [oss, azure]
         os: [linux, windows]
         arch: [x86_64, aarch64]
+        exclude:
+        # MSIT says no
+          - tpm_source: azure
         include:
           - backend: openssl
             features: openssl,vendored
