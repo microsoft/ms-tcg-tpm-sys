@@ -46,7 +46,7 @@ typedef struct tag_TPM_RUNTIME_STATE_HEADER
 static const uint64_t s_RuntimeStateHeaderMagic = 0x545354524D505456;  // "VTPMRTST"
 
 // Increment on every change to the number or type of globals saved below.
-static const uint32_t s_RuntimeStateRevision = 0x10;
+static const uint32_t s_RuntimeStateRevision = 0x11;
 
 // The variable table below is only complete for the build switches this profile
 // selects; flipping any of these adds a global that would silently go unsaved.
@@ -132,7 +132,6 @@ static const TPM_RUNTIME_STATE_ENTRY s_TpmRuntimeVariables[] =
         //  - s_actionIoBuffer / s_actionIoAllocation (IoBuffers.c)
         //  - failure_response_buffer (TpmFail.c)
         //  - primeLimit (CryptPrimeSieve.c)
-        //  - the static scratch buffers in AlgorithmTests.c
         //  - s_sessionHandles / s_attributes / s_associatedHandles /
         //    s_nonceCaller / s_inputAuthValues and s_encryptSessionIndex /
         //    s_decryptSessionIndex / s_auditSessionIndex
@@ -227,7 +226,7 @@ GetRuntimeStateSize(void)
         totalSize += s_TpmRuntimeVariables[i].cbVariableSize;
     }
 
-    return totalSize + sizeof(TPM_RUNTIME_STATE_HEADER);
+    return totalSize + (uint32_t)sizeof(TPM_RUNTIME_STATE_HEADER);
 }
 
 // Returns:

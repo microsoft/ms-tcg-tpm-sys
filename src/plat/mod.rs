@@ -324,14 +324,14 @@ impl MsTpm185Platform {
         let state: MsTpm185RuntimeState =
             postcard::from_bytes(&state).map_err(Error::FailedPlatformRestore)?;
 
+        tpmlib_state::restore_runtime_state(state.tpmlib_state)?;
+
         PLATFORM
             .try_lock()
             .unwrap()
             .as_mut()
             .expect("platform is initialized")
             .restore_runtime_state(state.platform_state);
-
-        tpmlib_state::restore_runtime_state(state.tpmlib_state)?;
 
         Ok(())
     }
