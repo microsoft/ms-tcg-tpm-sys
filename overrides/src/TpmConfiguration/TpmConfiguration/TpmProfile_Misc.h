@@ -22,7 +22,8 @@
 #define MAX_SESSION_NUM            3
 #define MAX_LOADED_OBJECTS         3
 #define MIN_EVICT_OBJECTS          9
-#define NUM_POLICY_PCR_GROUP       0
+// CHANGED_FROM_UPSTREAM
+#define NUM_POLICY_PCR_GROUP       1
 #define NUM_AUTHVALUE_PCR_GROUP    1
 #define MAX_CONTEXT_SIZE           4344
 #define MAX_DIGEST_BUFFER          1024
@@ -37,7 +38,8 @@
 #define PRIMARY_SEED_SIZE          32
 #define CONTEXT_ENCRYPT_ALGORITHM  AES
 #define NV_CLOCK_UPDATE_INTERVAL   22
-#define NUM_POLICY_PCR             0
+// CHANGED_FROM_UPSTREAM
+#define NUM_POLICY_PCR             1
 
 #define ORDERLY_BITS               8
 #define MAX_SYM_DATA               128
