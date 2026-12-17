@@ -320,8 +320,6 @@ mod symcrypt {
             .define("cryptoLib_Hash", "SymCrypt")
             .define("cryptoLib_Random", "RandRef")
             .define("cryptoLib_Kdf", "KdfRef")
-            .define("cryptoLib_Math", "SymCrypt")
-            .define("cryptoLib_BnMath", "SymCrypt")
             .define("cryptoLib_RSA", "SymCrypt")
             .define("cryptoLib_ECC", "SymCrypt")
             .define("cryptoLib_MLKEM", "SymCrypt")

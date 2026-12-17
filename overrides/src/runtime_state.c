@@ -159,6 +159,10 @@ static void
 ExportSequenceObjectStates(char *savedObjects)
 {
 #if defined(HASH_LIB_OSSL) && defined(HASH_STATE_SMAC)
+    TPM_STATIC_ASSERT(sizeof(SEQUENCE_OBJECT) <= sizeof(OBJECT));
+    TPM_STATIC_ASSERT(sizeof(HASH_STATE) <= sizeof(EXPORT_HMAC_STATE));
+    TPM_STATIC_ASSERT(offsetof(HMAC_STATE, hashState) == 0);
+
     for (uint32_t i = 0; i < ARRAY_SIZE(s_objects); i++)
     {
         OBJECT *object = &s_objects[i];
@@ -168,19 +172,16 @@ ExportSequenceObjectStates(char *savedObjects)
             continue;
         }
 
-        SEQUENCE_OBJECT staged;
-        memcpy(&staged, object, sizeof(staged));
-
+        size_t hmacOffset = offsetof(SEQUENCE_OBJECT, state.hmac.buffer);
         HASH_STATE hash;
-        memcpy(&hash, staged.state.hmac.buffer, sizeof(hash));
+        memcpy(&hash, (const char *)object + hmacOffset, sizeof(hash));
 
         if (hash.type == HASH_STATE_SMAC)
         {
             hash.def = NULL;
             hash.state.smac.smacMethods.data = NULL;
             hash.state.smac.smacMethods.end = NULL;
-            memcpy(staged.state.hmac.buffer, &hash, sizeof(hash));
-            memcpy(savedObjects + (size_t)i * sizeof(OBJECT), &staged, sizeof(staged));
+            memcpy(savedObjects + (size_t)i * sizeof(OBJECT) + hmacOffset, &hash, sizeof(hash));
         }
     }
 #else
@@ -201,16 +202,16 @@ ImportSequenceObjectStates(void)
             continue;
         }
 
-        SEQUENCE_OBJECT *sequence = (SEQUENCE_OBJECT *)object;
+        size_t hmacOffset = offsetof(SEQUENCE_OBJECT, state.hmac.buffer);
         HASH_STATE hash;
-        memcpy(&hash, sequence->state.hmac.buffer, sizeof(hash));
+        memcpy(&hash, (const char *)object + hmacOffset, sizeof(hash));
 
         if (hash.type == HASH_STATE_SMAC)
         {
             hash.def = NULL;
             hash.state.smac.smacMethods.data = CryptCmacData;
             hash.state.smac.smacMethods.end = CryptCmacEnd;
-            memcpy(sequence->state.hmac.buffer, &hash, sizeof(hash));
+            memcpy((char *)object + hmacOffset, &hash, sizeof(hash));
         }
     }
 #endif

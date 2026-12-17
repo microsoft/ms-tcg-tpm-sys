@@ -87,7 +87,7 @@
 
 // "For legacy use only", per
 // https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-186.pdf
-// CHANGED_FROM_DEFAULT
+// CHANGED_FROM_UPSTREAM
 #define     ECC_NIST_P192                   (YES * ALG_ECC)
 #define     ECC_NIST_P224                   (YES * ALG_ECC)
 #define     ECC_NIST_P256                   (YES * ALG_ECC)
@@ -168,7 +168,7 @@
 //***********************************************
 // Defines controlling ACT
 //***********************************************
-// CHANGED_FROM_DEFAULT
+// CHANGED_FROM_UPSTREAM
 #define ACT_SUPPORT                         NO
 #define RH_ACT_0                                (YES * ACT_SUPPORT)
 #define RH_ACT_1                                ( NO * ACT_SUPPORT)
@@ -228,7 +228,7 @@
 //***********************************************
 // Defines controlling Firmware- and SVN-limited objects
 //***********************************************
-// CHANGED_FROM_DEFAULT
+// CHANGED_FROM_UPSTREAM
 #define FW_LIMITED_SUPPORT                    NO
 #define SVN_LIMITED_SUPPORT                   NO
 
