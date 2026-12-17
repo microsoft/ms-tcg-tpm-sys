@@ -51,8 +51,6 @@ set(MSVC_OPTIONS "${MSVC_OPTIONS}" /wd4127) # turn off C4127: conditional expres
 # turn off C4191: the Hash function typedefs use casts that trigger
 # unsafe cast warnings.
 set(MSVC_OPTIONS "${MSVC_OPTIONS}" /wd4191)
-# 184_COMPAT
-set(MSVC_OPTIONS "${MSVC_OPTIONS}" /wd4255)
 set(MSVC_OPTIONS "${MSVC_OPTIONS}" /wd4514) # turn off C4514: unreferenced inline function removed
 # C++ default constructor / copy assignment / move assignment
 # are implicitly defined as deleted when including SelfTest.h
@@ -77,12 +75,11 @@ set(MSVC_OPTIONS "${MSVC_OPTIONS}" /wd5039)
 set(MSVC_OPTIONS "${MSVC_OPTIONS}" /wd5045) # turn off C5045: Spectre mitigation warnings
 
 # Warn on most things, and treat them as errors.
-# 184_COMPAT
-# set(GCC_OPTIONS -Wall -Wextra -Werror -pedantic)
+set(GCC_OPTIONS -Wall -Wextra -Werror -pedantic)
 # Warn if unable to inline a TPM_INLINE function (GCC only, no-op on Clang).
-# set(GCC_OPTIONS "${GCC_OPTIONS}" -Winline)
+set(GCC_OPTIONS "${GCC_OPTIONS}" -Winline)
 # Warn about implicit fallthrough (not included in -Wextra for Clang)
-# set(GCC_OPTIONS "${GCC_OPTIONS}" -Wimplicit-fallthrough)
+set(GCC_OPTIONS "${GCC_OPTIONS}" -Wimplicit-fallthrough)
 
 # The hash state/function headers and marshalling/unmarshalling perform
 # function casts that trigger this error.

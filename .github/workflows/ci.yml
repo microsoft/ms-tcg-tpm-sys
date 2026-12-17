@@ -33,10 +33,6 @@ jobs:
         tpm_source: [oss, azure]
         os: [linux, windows]
         arch: [x86_64, aarch64]
-        exclude:
-          # Someday...
-          - backend: symcrypt
-            tpm_source: oss
         include:
           - backend: openssl
             features: openssl,vendored
