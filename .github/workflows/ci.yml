@@ -34,9 +34,8 @@ jobs:
         os: [linux, windows]
         arch: [x86_64, aarch64]
         exclude:
-          # Someday...
-          - backend: symcrypt
-            tpm_source: oss
+        # MSIT says no
+          - tpm_source: azure
         include:
           - backend: openssl
             features: openssl,vendored

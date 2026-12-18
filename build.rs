@@ -8,34 +8,32 @@ use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let backend = Backend::from_env()?;
+    let libraries = backend.tpm_archives();
 
     // users can link against pre-built libs if they don't want to use the
     // version included in-tree
-    let (libraries, source_archives) = match util::env("TCG_TPM_LIB_DIR") {
+    let source_archives = match util::env("TCG_TPM_LIB_DIR") {
         Some(var) => {
             let lib_dir = PathBuf::from(var);
             println!("cargo:rerun-if-changed={}", lib_dir.display());
             if matches!(backend, Backend::SymCrypt) {
                 symcrypt::configure_link()?;
             }
-            let libraries = backend.tpm_archives(&lib_dir)?;
-            let source_archives = tpm::source_archives(&lib_dir, &libraries)?;
+            let source_archives = tpm::source_archives(&lib_dir, libraries)?;
             for archive in &source_archives {
                 println!("cargo:rerun-if-changed={}", archive.display());
             }
-            (libraries, source_archives)
+            source_archives
         }
         // Archives built in-tree live in `OUT_DIR`, and watching those would
         // make the build script rerun on every build.
         None => {
             let lib_dir = tpm::compile(&backend)?;
-            let libraries = backend.tpm_archives(&lib_dir)?;
-            let source_archives = tpm::source_archives(&lib_dir, &libraries)?;
-            (libraries, source_archives)
+            tpm::source_archives(&lib_dir, libraries)?
         }
     };
 
-    symbols::namespace_libraries(&libraries, &source_archives)?;
+    symbols::namespace_libraries(libraries, &source_archives)?;
 
     Ok(())
 }
@@ -71,13 +69,10 @@ mod backend {
         }
 
         /// The TPM archives to namespace and link, in link order.
-        pub(crate) fn tpm_archives(
-            &self,
-            lib_dir: &std::path::Path,
-        ) -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
+        pub(crate) fn tpm_archives(&self) -> &'static [&'static str] {
             match self {
-                Self::OpenSsl => super::openssl::tpm_archives(lib_dir),
-                Self::SymCrypt => Ok(super::symcrypt::TPM_ARCHIVES.to_vec()),
+                Self::OpenSsl => super::openssl::TPM_ARCHIVES,
+                Self::SymCrypt => super::symcrypt::TPM_ARCHIVES,
             }
         }
     }
@@ -251,32 +246,8 @@ mod openssl {
         Ok(())
     }
 
-    pub(crate) fn tpm_archives(
-        lib_dir: &Path,
-    ) -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
-        let v184_archive = lib_dir.join(util::archive_file_name("Tpm_CryptoLib_TpmBigNum")?);
-        let azure_archive = lib_dir.join(util::archive_file_name("Tpm_CryptoLib_Math_TpmBigNum")?);
-
-        match (v184_archive.is_file(), azure_archive.is_file()) {
-            (true, false) => Ok(TPM_184_ARCHIVES.to_vec()),
-            (false, true) => Ok(AZURE_TPM_ARCHIVES.to_vec()),
-            _ => Err(format!(
-                "could not identify TPM archive layout in {}",
-                lib_dir.display()
-            )
-            .into()),
-        }
-    }
-
-    /// The TPM 1.84 archives the OpenSSL backend produces, in link order.
-    const TPM_184_ARCHIVES: &[&str] = &[
-        "Tpm_CoreLib",
-        "Tpm_CryptoLib_TpmBigNum",
-        "Tpm_CryptoLib_Math_Ossl",
-    ];
-
-    /// The Azure TPM archives the OpenSSL backend produces, in link order.
-    const AZURE_TPM_ARCHIVES: &[&str] = &[
+    /// The TPM archives the OpenSSL backend produces, in link order.
+    pub(crate) const TPM_ARCHIVES: &[&str] = &[
         "Tpm_CoreLib",
         // These two are folded into BnMath_Ossl
         //"Tpm_CryptoLib_Symmetric_Ossl",
@@ -349,8 +320,6 @@ mod symcrypt {
             .define("cryptoLib_Hash", "SymCrypt")
             .define("cryptoLib_Random", "RandRef")
             .define("cryptoLib_Kdf", "KdfRef")
-            .define("cryptoLib_Math", "SymCrypt")
-            .define("cryptoLib_BnMath", "SymCrypt")
             .define("cryptoLib_RSA", "SymCrypt")
             .define("cryptoLib_ECC", "SymCrypt")
             .define("cryptoLib_MLKEM", "SymCrypt")

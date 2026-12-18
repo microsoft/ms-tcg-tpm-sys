@@ -49,7 +49,7 @@
 // macros will make sure that it is set correctly. A simulated TPM would include a
 // Virtual TPM. The interfaces for a Virtual TPM should be modified from the standard
 // ones in the Simulator project.
-// The vTPM static library excludes simulation-only debug code.
+// CHANGED_FROM_UPSTREAM
 #define SIMULATION                  NO
 
 // ENABLE_TPM_DEBUG_PRINT enables arbitrary string printing.
@@ -71,10 +71,6 @@
 // Before enabling this, make sure that the dbgDumpMemBlock() function
 // has been added someplace (preferably, somewhere in CryptRand.c)
 #define DRBG_DEBUG_PRINT            (NO  * DEBUG)
-
-// This define is used to control the debug for the CertifyX509 command.
-// 184_COMPAT
-#define CERTIFYX509_DEBUG           (NO * DEBUG)
 
 // This provides fixed seeding of the RNG when doing debug on a simulator. This
 // should allow consistent results on test runs as long as the input parameters
@@ -104,6 +100,7 @@
 // ability of the platform library to force failure mode while leaving the rest
 // of the TPM behavior alone.  Useful for testing when the full set of options
 // controlled by SIMULATION may not be desired.
+// CHANGED_FROM_UPSTREAM
 #define ALLOW_FORCE_FAILURE_MODE    NO
 
 ////////////////////////////////////////////////////////////////
@@ -159,13 +156,6 @@
 // does the target system have longjmp support, AND we want to use it?
 #define LONGJMP_SUPPORTED           NO
 
-// This define is used to enable the new table-driven marshaling code.
-// 184_COMPAT
-#define TABLE_DRIVEN_MARSHAL        NO
-
-// Enable the generation of RSA primes using a sieve.
-#define RSA_KEY_SIEVE               YES
-
 ////////////////////////////////////////////////////////////////
 // Implementation alternatives - changes external behavior
 ////////////////////////////////////////////////////////////////
@@ -184,6 +174,7 @@
 // defined, then it is assumed that the timer will change at any time so the
 // nonce should be a random number kept in RAM. When it is not defined, then the
 // timer only stops during power outages.
+// CHANGED_FROM_UPSTREAM
 #define CLOCK_STOPS                 YES
 
 // Indicate if the implementation is going to give lockout time credit for time up to

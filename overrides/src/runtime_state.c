@@ -7,7 +7,6 @@
 // requirement (only really relevant for things like vTPMs, which must support
 // live save/restore).
 
-#include <stdbool.h>
 #include <stdint.h>
 
 // We only want to *reference* the globals defined by Global.c; we must NOT
@@ -25,16 +24,7 @@
 #define SESSION_C
 #include "Tpm.h"
 #include "Global.h"
-
-#if __has_include(<private/CryptCmac_fp.h>)
 #include <private/CryptCmac_fp.h>
-#else
-// 184_COMPAT
-#include <private/prototypes/CryptCmac_fp.h>
-typedef HASH_OBJECT SEQUENCE_OBJECT;
-typedef HASH_OBJECT_BUFFER SEQUENCE_OBJECT_BUFFER;
-#define CryptoHash_GetHashDef CryptGetHashDef
-#endif
 
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof(a[0]))
 
@@ -56,7 +46,7 @@ typedef struct tag_TPM_RUNTIME_STATE_HEADER
 static const uint64_t s_RuntimeStateHeaderMagic = 0x545354524D505456;  // "VTPMRTST"
 
 // Increment on every change to the number or type of globals saved below.
-static const uint32_t s_RuntimeStateRevision = 0x10;
+static const uint32_t s_RuntimeStateRevision = 0x11;
 
 // The variable table below is only complete for the build switches this profile
 // selects; flipping any of these adds a global that would silently go unsaved.
@@ -142,7 +132,6 @@ static const TPM_RUNTIME_STATE_ENTRY s_TpmRuntimeVariables[] =
         //  - s_actionIoBuffer / s_actionIoAllocation (IoBuffers.c)
         //  - failure_response_buffer (TpmFail.c)
         //  - primeLimit (CryptPrimeSieve.c)
-        //  - the static scratch buffers in AlgorithmTests.c
         //  - s_sessionHandles / s_attributes / s_associatedHandles /
         //    s_nonceCaller / s_inputAuthValues and s_encryptSessionIndex /
         //    s_decryptSessionIndex / s_auditSessionIndex
@@ -162,100 +151,70 @@ static const TPM_RUNTIME_STATE_ENTRY s_TpmRuntimeVariables[] =
         //  - s_ActUpdated is unused because this profile disables ACT support
 };
 
-// Swaps each sequence object's running state for its exported form in a saved
-// copy of `s_objects`.
-//
-// SequenceDataExport() is the library's own TPM2_ContextSave path: it replaces
-// an ML-DSA crypto handle with its serialized form and runs each hash context
-// through the backend's copyOut, either of which would otherwise leave an
-// address from this process in the blob.
+// Sequence objects are stored in exported form at rest in s_objects, so
+// SymCrypt and non-SMAC OpenSSL sequences carry no process-local pointers.
+// OpenSSL's SMAC export copies HASH_STATE verbatim (including smacMethods), so
+// strip those pointers from the saved image and rebind them on restore.
 static void
 ExportSequenceObjectStates(char *savedObjects)
 {
+#if defined(HASH_LIB_OSSL) && defined(HASH_STATE_SMAC)
+    TPM_STATIC_ASSERT(sizeof(SEQUENCE_OBJECT) <= sizeof(OBJECT));
+    TPM_STATIC_ASSERT(sizeof(HASH_STATE) <= sizeof(EXPORT_HMAC_STATE));
+    TPM_STATIC_ASSERT(offsetof(HMAC_STATE, hashState) == 0);
+
     for (uint32_t i = 0; i < ARRAY_SIZE(s_objects); i++)
     {
         OBJECT *object = &s_objects[i];
 
-        if (object->attributes.occupied != TRUE || !ObjectIsSequence(object))
+        if (object->attributes.occupied != TRUE || object->attributes.hmacSeq != SET)
         {
             continue;
         }
 
-        // Staged through an aligned copy because the blob is packed, and
-        // because export needs a destination distinct from the live object.
-        OBJECT staged = *object;
+        size_t hmacOffset = offsetof(SEQUENCE_OBJECT, state.hmac.buffer);
+        HASH_STATE hash;
+        memcpy(&hash, (const char *)object + hmacOffset, sizeof(hash));
 
-        SequenceDataExport((SEQUENCE_OBJECT *)object, (SEQUENCE_OBJECT_BUFFER *)&staged);
-        memcpy(savedObjects + (size_t)i * sizeof(OBJECT), &staged, sizeof(staged));
+        if (hash.type == HASH_STATE_SMAC)
+        {
+            hash.def = NULL;
+            hash.state.smac.smacMethods.data = NULL;
+            hash.state.smac.smacMethods.end = NULL;
+            memcpy(savedObjects + (size_t)i * sizeof(OBJECT) + hmacOffset, &hash, sizeof(hash));
+        }
     }
+#else
+    (void)savedObjects;
+#endif
 }
 
-// Rebuilds the running state of every sequence object, in place.
-//
-// SequenceDataImport() is the library's own TPM2_ContextLoad path: it rebinds
-// HASH_STATE.def, runs the backend's hash-context copyIn, and turns an exported
-// ML-DSA state back into a live crypto handle.
-//
-// Runs after the blob has been copied over s_objects, so the exported form is
-// already there; it is staged out because the ML-DSA branch writes a fresh
-// handle into the same union it reads the exported form from.
-static bool
+static void
 ImportSequenceObjectStates(void)
 {
-    bool wasInFailureMode = _plat__InFailureMode();
-
+#if defined(HASH_LIB_OSSL) && defined(HASH_STATE_SMAC)
     for (uint32_t i = 0; i < ARRAY_SIZE(s_objects); i++)
     {
         OBJECT *object = &s_objects[i];
 
-        if (object->attributes.occupied != TRUE || !ObjectIsSequence(object))
+        if (object->attributes.occupied != TRUE || object->attributes.hmacSeq != SET)
         {
             continue;
         }
 
-        OBJECT staged = *object;
+        size_t hmacOffset = offsetof(SEQUENCE_OBJECT, state.hmac.buffer);
+        HASH_STATE hash;
+        memcpy(&hash, (const char *)object + hmacOffset, sizeof(hash));
 
-        SequenceDataImport((SEQUENCE_OBJECT *)object, (SEQUENCE_OBJECT_BUFFER *)&staged);
-
-        if (!wasInFailureMode && _plat__InFailureMode())
+        if (hash.type == HASH_STATE_SMAC)
         {
-            return false;
-        }
-
-        SEQUENCE_OBJECT *sequence = (SEQUENCE_OBJECT *)object;
-
-#ifdef TPM_ALG_MLDSA
-        // An ML-DSA sequence holds a crypto handle in this union rather than
-        // hash contexts, and those bytes could read as HASH_STATE_SMAC. Both
-        // halves of the test matter and mirror SequenceDataImport()'s own
-        // dispatch: AllocateSequenceSlot() leaves signScheme uninitialized, so
-        // on its own the scheme can be a stale TPM_ALG_MLDSA from a previous
-        // tenant of the slot.
-        if ((object->attributes.signSeq == SET || object->attributes.verifySeq == SET)
-            && sequence->signScheme.scheme == TPM_ALG_MLDSA)
-        {
-            continue;
-        }
-#endif
-
-        // The import restores an SMAC context with a plain memcpy, leaving the
-        // saving process's method pointers in place.
-        int count = (sequence->attributes.eventSeq) ? HASH_COUNT : 1;
-
-        for (int j = 0; j < count; j++)
-        {
-            HASH_STATE *hash = &sequence->state.hashState[j];
-
-            if (hash->type == HASH_STATE_SMAC)
-            {
-                hash->def = NULL;
-                hash->state.smac.smacMethods.data = CryptCmacData;
-                hash->state.smac.smacMethods.end = CryptCmacEnd;
-            }
+            hash.def = NULL;
+            hash.state.smac.smacMethods.data = CryptCmacData;
+            hash.state.smac.smacMethods.end = CryptCmacEnd;
+            memcpy((char *)object + hmacOffset, &hash, sizeof(hash));
         }
     }
-
-    return true;
+#endif
 }
 
 static uint32_t
@@ -268,7 +227,7 @@ GetRuntimeStateSize(void)
         totalSize += s_TpmRuntimeVariables[i].cbVariableSize;
     }
 
-    return totalSize + sizeof(TPM_RUNTIME_STATE_HEADER);
+    return totalSize + (uint32_t)sizeof(TPM_RUNTIME_STATE_HEADER);
 }
 
 // Returns:
@@ -331,7 +290,6 @@ int INJECTED_GetRuntimeState(
 // - 1 for invalid arg
 // - 2 for size mismatch
 // - 3 for format validation error
-// - 4 for sequence state import error
 int INJECTED_ApplyRuntimeState(
     const void *pRuntimeStateBuffer,
     uint32_t runtimeStateBufferSize)
@@ -363,13 +321,6 @@ int INJECTED_ApplyRuntimeState(
 
     const char *pRuntimeState = (const char *)pRuntimeStateBuffer + sizeof(header);
 
-    // s_objects is about to be overwritten, taking with it the only reference
-    // to any crypto library state a sequence object still owns.
-    for (uint32_t i = 0; i < ARRAY_SIZE(s_objects); i++)
-    {
-        ObjectFlush(&s_objects[i]);
-    }
-
     for (uint32_t i = 0; i < ARRAY_SIZE(s_TpmRuntimeVariables); i++)
     {
         memcpy(s_TpmRuntimeVariables[i].pbRuntimeVariable, pRuntimeState, s_TpmRuntimeVariables[i].cbVariableSize);
@@ -381,10 +332,7 @@ int INJECTED_ApplyRuntimeState(
     // part of the blob, so drop whatever this process happened to have cached.
     NvIndexCacheInit();
 
-    if (!ImportSequenceObjectStates())
-    {
-        return 4;
-    }
+    ImportSequenceObjectStates();
 
     return 0;
 }
