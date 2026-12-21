@@ -5,14 +5,43 @@
 //!
 //! Vendor- and platform-identifying constants reported through GetCapability.
 //! The TPM core library always invokes these, even in failure mode, so the
-//! values must be compile-time-stable.
+//! values must not change while the platform is initialized.
 
-// Vendor identity.
-const MANUFACTURER: u32 = u32::from_be_bytes(*b"MSFT");
-const VENDOR_STRING_1: u32 = u32::from_be_bytes(*b"TPM ");
-const VENDOR_STRING_2: u32 = u32::from_be_bytes(*b"Simu");
-const VENDOR_STRING_3: u32 = u32::from_be_bytes(*b"lato");
-const VENDOR_STRING_4: u32 = u32::from_be_bytes(*b"r   ");
+use super::super::MsTpm185PlatformImpl;
+
+/// Vendor identity, fixed when the platform is initialized.
+///
+/// This is configuration rather than runtime state, so it is not part of the
+/// saved state.
+#[derive(Clone, Debug)]
+pub struct VendorIdentity {
+    pub manufacturer: [u8; 4],
+    pub vendor_string: [u8; 16],
+}
+
+impl Default for VendorIdentity {
+    fn default() -> VendorIdentity {
+        VendorIdentity {
+            manufacturer: *b"MSFT",
+            vendor_string: *b"TPM Simulator   ",
+        }
+    }
+}
+
+impl MsTpm185PlatformImpl {
+    fn manufacturer_capability_code(&self) -> u32 {
+        u32::from_be_bytes(self.vendor_identity.manufacturer)
+    }
+
+    /// `index` is 1-based, matching `TPM_PT_VENDOR_STRING_1` through `_4`.
+    fn vendor_capability_code(&self, index: i32) -> u32 {
+        let (parts, _) = self.vendor_identity.vendor_string.as_chunks();
+        match index {
+            1..=4 => u32::from_be_bytes(parts[index as usize - 1]),
+            _ => 0,
+        }
+    }
+}
 
 // Firmware version.
 const FIRMWARE_V1: u32 = 0x20200312;
@@ -42,19 +71,13 @@ mod c_api {
     #[unsafe(export_name = "ms_tcg_tpm_185__plat__GetManufacturerCapabilityCode")]
     #[tracing::instrument(level = "trace")]
     pub unsafe extern "C" fn plat_get_manufacturer_capability_code() -> u32 {
-        super::MANUFACTURER
+        platform!().manufacturer_capability_code()
     }
 
     #[unsafe(export_name = "ms_tcg_tpm_185__plat__GetVendorCapabilityCode")]
     #[tracing::instrument(level = "trace")]
     pub unsafe extern "C" fn plat_get_vendor_capability_code(index: i32) -> u32 {
-        match index {
-            1 => super::VENDOR_STRING_1,
-            2 => super::VENDOR_STRING_2,
-            3 => super::VENDOR_STRING_3,
-            4 => super::VENDOR_STRING_4,
-            _ => 0,
-        }
+        platform!().vendor_capability_code(index)
     }
 
     #[unsafe(export_name = "ms_tcg_tpm_185__plat__GetTpmFirmwareVersionHigh")]

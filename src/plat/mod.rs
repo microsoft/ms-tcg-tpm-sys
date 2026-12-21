@@ -13,6 +13,7 @@ use crate::InitKind;
 use crate::PlatformCallbacks;
 use crate::error::*;
 use crate::tpmlib_state;
+use api::vendor_info::VendorIdentity;
 
 pub(crate) mod api;
 
@@ -97,12 +98,74 @@ pub struct MsTpm185Platform {
 // SAFETY: the underlying C library is single threaded, and doesn't use TLS
 unsafe impl Send for MsTpm185Platform {}
 
-impl MsTpm185Platform {
+/// Initializes a [`MsTpm185Platform`] with non-default settings.
+///
+/// Created by [`MsTpm185Platform::builder`]. Anything that isn't set keeps its
+/// default value.
+///
+/// The settings apply until the resulting platform is dropped. They are not
+/// part of the state returned by [`MsTpm185Platform::save_state`], so an
+/// embedder that restores that state has to pass the same settings again.
+#[derive(Clone, Debug, Default)]
+#[must_use]
+pub struct MsTpm185PlatformBuilder {
+    vendor_identity: VendorIdentity,
+}
+
+impl MsTpm185PlatformBuilder {
+    /// Set the manufacturer ID the TPM reports as `TPM_PT_MANUFACTURER`.
+    ///
+    /// Defaults to `MSFT`. A shorter ID has to be padded to four bytes.
+    pub fn manufacturer(mut self, manufacturer: [u8; 4]) -> Self {
+        self.vendor_identity.manufacturer = manufacturer;
+        self
+    }
+
+    /// Set the vendor string the TPM reports, four characters each, as
+    /// `TPM_PT_VENDOR_STRING_1` through `TPM_PT_VENDOR_STRING_4`.
+    ///
+    /// Defaults to `TPM Simulator`, padded with spaces. A shorter string has to
+    /// be padded to 16 bytes.
+    pub fn vendor_string(mut self, vendor_string: [u8; 16]) -> Self {
+        self.vendor_identity.vendor_string = vendor_string;
+        self
+    }
+
     /// Initialize the TPM library with the given implementation-specific
     /// callbacks.
     ///
     /// NOTE: This method does NOT automatically send any TPM startup commands.
     pub fn initialize(
+        self,
+        callbacks: Box<dyn PlatformCallbacks + Send>,
+        init_kind: InitKind<'_>,
+    ) -> Result<MsTpm185Platform, Error> {
+        MsTpm185Platform::initialize_with(self, callbacks, init_kind)
+    }
+}
+
+impl MsTpm185Platform {
+    /// Return a builder for initializing the TPM library with non-default
+    /// settings.
+    pub fn builder() -> MsTpm185PlatformBuilder {
+        MsTpm185PlatformBuilder::default()
+    }
+
+    /// Initialize the TPM library with the given implementation-specific
+    /// callbacks and default settings.
+    ///
+    /// Use [`MsTpm185Platform::builder`] to change those settings.
+    ///
+    /// NOTE: This method does NOT automatically send any TPM startup commands.
+    pub fn initialize(
+        callbacks: Box<dyn PlatformCallbacks + Send>,
+        init_kind: InitKind<'_>,
+    ) -> Result<MsTpm185Platform, Error> {
+        MsTpm185Platform::builder().initialize(callbacks, init_kind)
+    }
+
+    fn initialize_with(
+        builder: MsTpm185PlatformBuilder,
         callbacks: Box<dyn PlatformCallbacks + Send>,
         init_kind: InitKind<'_>,
     ) -> Result<MsTpm185Platform, Error> {
@@ -118,19 +181,19 @@ impl MsTpm185Platform {
             None => {
                 let new_platform = match &init_kind {
                     InitKind::ColdInit => {
-                        let mut platform = MsTpm185PlatformImpl::new(callbacks);
+                        let mut platform = MsTpm185PlatformImpl::new(callbacks, builder);
                         platform.nv_enable()?;
                         platform
                     }
                     // TODO: Remove this option?
                     InitKind::ColdInitWithSize(size) => {
                         api::nvmem::validate_nv_size(*size)?;
-                        let mut platform = MsTpm185PlatformImpl::new(callbacks);
+                        let mut platform = MsTpm185PlatformImpl::new(callbacks, builder);
                         platform.nv_enable()?;
                         platform
                     }
                     InitKind::ColdInitWithPersistentState { nvmem_blob } => {
-                        let mut platform = MsTpm185PlatformImpl::new(callbacks);
+                        let mut platform = MsTpm185PlatformImpl::new(callbacks, builder);
                         platform.nv_enable_from_blob(nvmem_blob)?;
                         platform
                     }
@@ -396,13 +459,19 @@ impl MsTpm185PlatformState {
 
 struct MsTpm185PlatformImpl {
     callbacks: Box<dyn PlatformCallbacks + Send>,
+    vendor_identity: VendorIdentity,
     state: MsTpm185PlatformState,
 }
 
 impl MsTpm185PlatformImpl {
-    fn new(callbacks: Box<dyn PlatformCallbacks + Send>) -> MsTpm185PlatformImpl {
+    fn new(
+        callbacks: Box<dyn PlatformCallbacks + Send>,
+        builder: MsTpm185PlatformBuilder,
+    ) -> MsTpm185PlatformImpl {
+        let MsTpm185PlatformBuilder { vendor_identity } = builder;
         MsTpm185PlatformImpl {
             callbacks,
+            vendor_identity,
             state: MsTpm185PlatformState::new(),
         }
     }

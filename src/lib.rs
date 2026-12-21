@@ -12,6 +12,7 @@ mod tpmlib_state;
 pub use error::DynResult;
 pub use error::Error;
 pub use plat::MsTpm185Platform;
+pub use plat::MsTpm185PlatformBuilder;
 pub use plat::MsTpm185RuntimeState;
 pub use plat::api::locality::ExtendedLocality;
 pub use plat::api::locality::Locality;
