@@ -140,7 +140,7 @@ impl MsTpm185PlatformBuilder {
         callbacks: Box<dyn PlatformCallbacks + Send>,
         init_kind: InitKind<'_>,
     ) -> Result<MsTpm185Platform, Error> {
-        MsTpm185Platform::initialize_with(self.vendor_identity, callbacks, init_kind)
+        MsTpm185Platform::initialize_with(self, callbacks, init_kind)
     }
 }
 
@@ -165,7 +165,7 @@ impl MsTpm185Platform {
     }
 
     fn initialize_with(
-        vendor_identity: VendorIdentity,
+        builder: MsTpm185PlatformBuilder,
         callbacks: Box<dyn PlatformCallbacks + Send>,
         init_kind: InitKind<'_>,
     ) -> Result<MsTpm185Platform, Error> {
@@ -181,19 +181,19 @@ impl MsTpm185Platform {
             None => {
                 let new_platform = match &init_kind {
                     InitKind::ColdInit => {
-                        let mut platform = MsTpm185PlatformImpl::new(callbacks, vendor_identity);
+                        let mut platform = MsTpm185PlatformImpl::new(callbacks, builder);
                         platform.nv_enable()?;
                         platform
                     }
                     // TODO: Remove this option?
                     InitKind::ColdInitWithSize(size) => {
                         api::nvmem::validate_nv_size(*size)?;
-                        let mut platform = MsTpm185PlatformImpl::new(callbacks, vendor_identity);
+                        let mut platform = MsTpm185PlatformImpl::new(callbacks, builder);
                         platform.nv_enable()?;
                         platform
                     }
                     InitKind::ColdInitWithPersistentState { nvmem_blob } => {
-                        let mut platform = MsTpm185PlatformImpl::new(callbacks, vendor_identity);
+                        let mut platform = MsTpm185PlatformImpl::new(callbacks, builder);
                         platform.nv_enable_from_blob(nvmem_blob)?;
                         platform
                     }
@@ -466,8 +466,9 @@ struct MsTpm185PlatformImpl {
 impl MsTpm185PlatformImpl {
     fn new(
         callbacks: Box<dyn PlatformCallbacks + Send>,
-        vendor_identity: VendorIdentity,
+        builder: MsTpm185PlatformBuilder,
     ) -> MsTpm185PlatformImpl {
+        let MsTpm185PlatformBuilder { vendor_identity } = builder;
         MsTpm185PlatformImpl {
             callbacks,
             vendor_identity,
