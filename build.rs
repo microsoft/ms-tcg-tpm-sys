@@ -410,12 +410,20 @@ mod symbols {
         // by name, such as MSVC's `@feat.00` or its COMDAT constants.
         symbols.retain(|symbol| is_c_identifier(symbol));
 
+        // `list` removed the underscore that Mach-O puts before every C symbol.
+        let lead = symbol_lead()?;
         let mut file = String::new();
         for symbol in symbols {
-            writeln!(file, "{symbol} {SYMBOL_PREFIX}{symbol}")?;
+            writeln!(file, "{lead}{symbol} {lead}{SYMBOL_PREFIX}{symbol}")?;
         }
 
         Ok(file)
+    }
+
+    /// The character that the object format puts before every C symbol.
+    fn symbol_lead() -> Result<&'static str, std::env::VarError> {
+        let apple = std::env::var("TARGET")?.contains("-apple-");
+        Ok(if apple { "_" } else { "" })
     }
 
     fn is_c_identifier(symbol: &str) -> bool {
@@ -444,12 +452,14 @@ mod symbols {
             return Err(format!("nm failed to list TPM symbols\nstderr: {stderr}").into());
         }
 
+        let lead = symbol_lead()?;
         Ok(String::from_utf8(output.stdout)?
             .lines()
             .map(str::trim)
             // `<archive>[<member>]:` headers are interleaved with the symbols
             .filter(|line| !line.ends_with(':'))
             .filter_map(|line| line.split_whitespace().next())
+            .filter_map(|symbol| symbol.strip_prefix(lead))
             .map(str::to_owned)
             .collect())
     }
